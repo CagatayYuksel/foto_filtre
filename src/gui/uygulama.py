@@ -1,7 +1,7 @@
 import os
 import sys
 import tkinter as tk
-from tkinter import filedialog, messagebox
+from tkinter import colorchooser, filedialog, messagebox
 
 import numpy as np
 from PIL import Image, ImageTk
@@ -13,6 +13,7 @@ from src.core import histogram as H  # noqa: E402
 # Dosya doğrudan çalıştırılırsa da 'src' paketini bulabilsin
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..")))
 from src.core import islemler as F  # noqa: E402
+from src.core import boya as B  # noqa: E402
 
 AZAMI_GENISLIK = 900   # ekranda gösterim sınırı (orijinal dizi küçülmez)
 AZAMI_YUKSEKLIK = 600
@@ -71,10 +72,25 @@ class Uygulama:
         tk.Button(damga_cercevesi, text="Damga Ekle",
                   command=self.damga_ekle).pack(side='left')
 
+        # Boya kovası
+        self.boya_rengi = (255, 0, 0)
+        self.kova_acik = tk.BooleanVar(value=False)
+        boya_cercevesi = tk.Frame(kok)
+        boya_cercevesi.pack(fill='x', padx=8, pady=4)
+        tk.Checkbutton(boya_cercevesi, text="🪣 Kova", variable=self.kova_acik,
+                       indicatoron=False).pack(side='left')
+        tk.Button(boya_cercevesi, text="Renk Seç",
+                  command=self.renk_sec).pack(side='left', padx=4)
+        tk.Label(boya_cercevesi, text="Tolerans:").pack(side='left')
+        self.tolerans = tk.Scale(boya_cercevesi, from_=0, to=100, orient='horizontal')
+        self.tolerans.set(30)
+        self.tolerans.pack(side='left', fill='x', expand=True)
+
         # Görüntü alanı
         self.resim_etiketi = tk.Label(kok, text="Başlamak için 📂 Aç'a tıklayın.",
                                       bg="#222", fg="#ccc", width=80, height=20)
         self.resim_etiketi.pack(padx=8, pady=8)
+        self.resim_etiketi.bind("<Button-1>", self.tikla)
 
         # Durum çubuğu
         self.durum = tk.Label(kok, text="Hazır.", anchor='w', relief='sunken')
@@ -92,6 +108,7 @@ class Uygulama:
         """Güncel numpy dizisini pencerede göster (büyükse sadece ekranda küçült)."""
         im = Image.fromarray(self.dizi.astype(np.uint8))
         im.thumbnail((AZAMI_GENISLIK, AZAMI_YUKSEKLIK))
+        self.gosterim_boyutu = im.size      # tıklamayı gerçek piksele çevirmek için
         self.tk_resim = ImageTk.PhotoImage(im)
         self.resim_etiketi.config(image=self.tk_resim, text="",
                                   width=im.width, height=im.height)
@@ -173,6 +190,27 @@ class Uygulama:
             return
         self.dizi = F.parlaklik(self.taban, int(deger))
         self.goster()
+
+    # ---------- boya kovası ----------
+    def renk_sec(self) -> None:
+        rgb, _ = colorchooser.askcolor()
+        if rgb:
+            self.boya_rengi = tuple(int(c) for c in rgb)
+
+    def tikla(self, olay) -> None:
+        """Kova açıkken tıklanan noktadan boyamaya başlar."""
+        if not self.kova_acik.get() or self.dizi is None:
+            return
+        gw, gh = self.gosterim_boyutu
+        # resim etiketin ortasında durur; kenar boşluğunu çıkar
+        gx = olay.x - (self.resim_etiketi.winfo_width() - gw) // 2
+        gy = olay.y - (self.resim_etiketi.winfo_height() - gh) // 2
+        if not (0 <= gx < gw and 0 <= gy < gh):
+            return
+        h, w = self.dizi.shape[:2]
+        x, y = gx * w // gw, gy * h // gh          # ekran → gerçek piksel
+        self.uygula(lambda d: B.boya_kovasi(d, x, y, self.boya_rengi,
+                                            self.tolerans.get()))
 
     def damga_ekle(self) -> None:
         """Metin kutusundaki yazıyı görüntüye damga olarak bas."""
