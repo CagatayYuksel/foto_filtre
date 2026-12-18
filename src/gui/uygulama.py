@@ -6,6 +6,10 @@ from tkinter import filedialog, messagebox
 import numpy as np
 from PIL import Image, ImageTk
 
+from src.core import konvolusyon as K  # noqa: E402
+
+from src.core import histogram as H  # noqa: E402
+
 # Dosya doğrudan çalıştırılırsa da 'src' paketini bulabilsin
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..")))
 from src.core import islemler as F  # noqa: E402
@@ -17,10 +21,15 @@ AZAMI_YUKSEKLIK = 600
 class Uygulama:
     def __init__(self, kok: tk.Tk) -> None:
         self.kok = kok
+        self.hist_tuval = tk.Canvas(kok, width=512, height=100,
+                            bg="white", highlightthickness=0)
+        self.hist_tuval.pack(padx=8, pady=4)
         self.orijinal = None   # ilk yüklenen görüntü (Sıfırla buna döner)
         self.taban = None      # kaydırıcının üstüne bindiği görüntü
         self.dizi = None       # ekranda görünen güncel görüntü
         self.tk_resim = None   # PhotoImage referansı (yoksa silinir!)
+
+            
 
         # Dosya işlemleri
         self._buton_cubugu([
@@ -33,7 +42,7 @@ class Uygulama:
         self._buton_cubugu([
             ('Gri',          lambda: self.uygula(F.gri)),
             ('Negatif',      lambda: self.uygula(F.negatif)),
-            ('Kenar',        lambda: self.uygula(F.kenar)),
+            ('Kenar',        lambda: self.uygula(K.kenar)),
             ('Keskinleştir', lambda: self.uygula(F.keskinlestir)),
             ('↻ Döndür',     lambda: self.uygula(F.dondur)),
             ('⇄ Aynala',     lambda: self.uygula(F.aynala)),
@@ -86,6 +95,17 @@ class Uygulama:
         self.tk_resim = ImageTk.PhotoImage(im)
         self.resim_etiketi.config(image=self.tk_resim, text="",
                                   width=im.width, height=im.height)
+        self.histogram_ciz()
+
+    def histogram_ciz(self) -> None:              # <-- YENİ fonksiyon
+        sayilar = H.histogram(self.dizi)
+        self.hist_tuval.delete("all")
+        en_cok = sayilar.max()
+        for i, n in enumerate(sayilar):
+            boy = n / en_cok * 100
+            self.hist_tuval.create_rectangle(i * 2, 100 - boy, i * 2 + 2, 100,
+                                             fill="#444", width=0)    
+        
 
     def _hazir_mi(self) -> bool:
         if self.dizi is None:
